@@ -29,6 +29,10 @@ use crate::{
     }, //
 };
 use core::mem::MaybeUninit;
+use core::sync::atomic::{
+    AtomicU64,
+    Ordering, //
+};
 use core::ops::Deref;
 use core::ops::Range;
 use core::ptr::addr_of_mut;
@@ -201,10 +205,54 @@ pub(crate) enum Object {
     TimestampBuffer(Arc<mmu::KernelMapping>),
 }
 
+/// GPU usage statistics of a client, reported through fdinfo.
+#[derive(Default)]
+pub(crate) struct ClientStats {
+    /// Time spent executing vertex work, in nanoseconds.
+    pub(crate) vertex_ns: AtomicU64,
+    /// Time spent executing fragment work, in nanoseconds.
+    pub(crate) fragment_ns: AtomicU64,
+    /// Time spent executing compute work, in nanoseconds.
+    pub(crate) compute_ns: AtomicU64,
+}
+
+impl ClientStats {
+    /// Adds the execution time of a completed job to `counter`.
+    ///
+    /// `start` and `end` are the firmware timestamps of the job, in nanoseconds (the same
+    /// timestamps that are reported to userspace). A job that never started or never finished
+    /// (for example, one that faulted) leaves a timestamp at zero and is not counted.
+    pub(crate) fn add_job(counter: &AtomicU64, start: u64, end: u64) {
+        if start != 0 && end > start {
+            counter.fetch_add(end - start, Ordering::Relaxed);
+        }
+    }
+
+    /// Prints the per-engine busy time keys described in `Documentation/gpu/drm-usage-stats.rst`.
+    pub(crate) fn show_fdinfo(&self, p: &drm::Printer) {
+        kernel::drm_print!(
+            p,
+            "drm-engine-vertex:\t{} ns\n",
+            self.vertex_ns.load(Ordering::Relaxed)
+        );
+        kernel::drm_print!(
+            p,
+            "drm-engine-fragment:\t{} ns\n",
+            self.fragment_ns.load(Ordering::Relaxed)
+        );
+        kernel::drm_print!(
+            p,
+            "drm-engine-compute:\t{} ns\n",
+            self.compute_ns.load(Ordering::Relaxed)
+        );
+    }
+}
+
 /// State associated with a client.
 // #[pin_data]
 pub(crate) struct File {
     id: u64,
+    stats: Arc<ClientStats>,
     // #[pin]
     vms: xarray::XArray<KBox<Vm>>,
     // #[pin]
@@ -250,6 +298,8 @@ impl File {
     fn new(id: u64) -> impl PinInit<Self, Error> {
         unsafe {
             pin_init::pin_init_from_closure(move |slot: *mut Self| {
+                let stats = Arc::new(ClientStats::default(), GFP_KERNEL)?;
+
                 let raw_vms = addr_of_mut!((*slot).vms);
                 xarray::XArray::<KBox<Vm>>::new(xarray::AllocKind::Alloc1)
                     .__pinned_init(raw_vms)?;
@@ -265,6 +315,7 @@ impl File {
                     .__pinned_init(raw_objects)?;
 
                 (*slot).id = id;
+                addr_of_mut!((*slot).stats).write(stats);
                 Ok(())
             })
         }
@@ -281,6 +332,11 @@ impl File {
         // SAFETY: Structural pinned projection for queues.
         // We never move out of this field.
         unsafe { self.map_unchecked(|s| &s.queues) }
+    }
+
+    /// Returns the GPU usage statistics of this client.
+    pub(crate) fn stats(&self) -> &Arc<ClientStats> {
+        &self.stats
     }
 
     fn objects(self: Pin<&Self>) -> Pin<&xarray::XArray<KBox<Object>>> {
@@ -976,6 +1032,7 @@ impl File {
             // TODO: Plumb deeper the enum
             uapi::drm_asahi_priority_DRM_ASAHI_PRIORITY_REALTIME - data.priority,
             data.usc_exec_base,
+            file.inner().stats().clone(),
         )?;
 
         data.queue_id = resv.index().try_into()?;

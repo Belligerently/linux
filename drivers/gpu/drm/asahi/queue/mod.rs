@@ -142,6 +142,7 @@ pub(crate) struct QueueInner {
     notifier: Arc<GpuObject<fw::event::Notifier::ver>>,
     usc_exec_base: u64,
     id: u64,
+    stats: Arc<file::ClientStats>,
     #[ver(V >= V13_0B4)]
     counter: AtomicU64,
 }
@@ -454,6 +455,7 @@ impl Queue::ver {
         id: u64,
         priority: u32,
         usc_exec_base: u64,
+        stats: Arc<file::ClientStats>,
     ) -> Result<Queue::ver> {
         mod_dev_dbg!(dev, "[Queue {}] Creating queue\n", id);
 
@@ -520,6 +522,7 @@ impl Queue::ver {
                 notifier,
                 usc_exec_base,
                 id,
+                stats,
                 #[ver(V >= V13_0B4)]
                 counter: AtomicU64::new(0),
             },

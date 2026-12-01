@@ -86,6 +86,7 @@ impl drm::driver::Driver for AsahiDrmDriver {
 
     fn show_fdinfo(file: &file::DrmFile, p: &drm::Printer) {
         file.show_memory_stats(p);
+        file.inner().stats().show_fdinfo(p);
     }
 
     kernel::declare_drm_ioctls! {

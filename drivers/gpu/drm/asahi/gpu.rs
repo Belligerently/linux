@@ -75,6 +75,7 @@ use crate::{
     buffer,
     channel,
     event,
+    file,
     fw,
     gem,
     hw,
@@ -290,6 +291,7 @@ pub(crate) trait GpuManager: Send + Sync {
         ualloc_priv: Arc<Mutex<alloc::DefaultAllocator>>,
         priority: u32,
         usc_exec_base: u64,
+        stats: Arc<file::ClientStats>,
     ) -> Result<KBox<dyn queue::Queue>>;
     /// Return a reference to the global `SequenceIDs` instance.
     fn ids(&self) -> &SequenceIDs;
@@ -1326,6 +1328,7 @@ impl GpuManager for GpuManager::ver {
         ualloc_priv: Arc<Mutex<alloc::DefaultAllocator>>,
         priority: u32,
         usc_exec_base: u64,
+        stats: Arc<file::ClientStats>,
     ) -> Result<KBox<dyn queue::Queue>> {
         let mut kalloc = self.alloc();
         let id = self.ids.queue.next();
@@ -1342,6 +1345,7 @@ impl GpuManager for GpuManager::ver {
                 id,
                 priority,
                 usc_exec_base,
+                stats,
             )?,
             GFP_KERNEL,
         )?)
