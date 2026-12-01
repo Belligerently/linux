@@ -9,6 +9,7 @@ pub mod gem;
 pub mod gpuvm;
 pub mod ioctl;
 pub mod mm;
+pub mod print;
 pub mod sched;
 pub mod syncobj;
 
@@ -23,6 +24,7 @@ pub use self::driver::Driver;
 pub use self::driver::DriverInfo;
 pub use self::driver::Registration;
 pub use self::file::File;
+pub use self::print::Printer;
 
 pub(crate) mod private {
     pub trait Sealed {}

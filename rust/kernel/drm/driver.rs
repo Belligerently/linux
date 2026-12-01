@@ -150,6 +150,16 @@ pub trait Driver {
     const FEAT_SYNCOBJ: bool = false;
     /// Sets the `DRIVER_SYNCOBJ_TIMELINE` feature for this driver.
     const FEAT_SYNCOBJ_TIMELINE: bool = false;
+
+    /// Prints driver-specific usage statistics of a client to its fdinfo.
+    ///
+    /// Implementing this enables fdinfo for the device: `drm_show_fdinfo()` prints the common
+    /// `drm-driver` and `drm-client-id` keys and then calls this function. See
+    /// `Documentation/gpu/drm-usage-stats.rst` for the key format, and
+    /// [`drm::File::show_memory_stats`] for the standard GEM memory keys.
+    fn show_fdinfo(_file: &drm::File<Self::File>, _p: &drm::Printer) {
+        build_error!(crate::error::VTABLE_DEFAULT_ERROR)
+    }
 }
 
 /// The registration type of a `drm::Device`.

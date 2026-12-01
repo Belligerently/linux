@@ -53,6 +53,19 @@ impl<T: DriverFile> File<T> {
         unsafe { (*self.as_raw()).driver_priv }.cast()
     }
 
+    /// Prints the standard GEM memory usage keys of this client.
+    ///
+    /// This calls `drm_show_memory_stats()`, which prints `drm-total-memory`,
+    /// `drm-shared-memory` and `drm-active-memory`, plus `drm-resident-memory` and
+    /// `drm-purgeable-memory` when the GEM objects report such a status. It is meant to be called
+    /// from [`drm::Driver::show_fdinfo`].
+    pub fn show_memory_stats(&self, p: &drm::Printer) {
+        // SAFETY:
+        // - `p.as_raw()` is a valid `struct drm_printer` by the type invariants of `Printer`.
+        // - `self.as_raw()` is a valid `struct drm_file` by the type invariants of `Self`.
+        unsafe { bindings::drm_show_memory_stats(p.as_raw(), self.as_raw()) };
+    }
+
     /// Return a pinned reference to the driver file structure.
     pub fn inner(&self) -> Pin<&T> {
         // SAFETY: By the type invariant the pointer `self.as_raw()` points to a valid and opened

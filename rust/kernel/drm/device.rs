@@ -192,7 +192,11 @@ impl<T: drm::Driver> UnregisteredDevice<T> {
         dumb_create: T::Object::ALLOC_OPS.dumb_create,
         dumb_map_offset: T::Object::ALLOC_OPS.dumb_map_offset,
 
-        show_fdinfo: None,
+        show_fdinfo: if T::HAS_SHOW_FDINFO {
+            Some(Device::<T>::show_fdinfo_callback)
+        } else {
+            None
+        },
         fbdev_probe: None,
 
         major: T::INFO.major,
@@ -315,6 +319,28 @@ impl<T: drm::Driver, C: DeviceContext> Device<T, C> {
     unsafe fn into_drm_device(ptr: NonNull<Self>) -> *mut bindings::drm_device {
         // SAFETY: By the safety requirements of this function, `ptr` is a valid pointer to `Self`.
         unsafe { &raw mut (*ptr.as_ptr()).dev }.cast()
+    }
+
+    /// The `show_fdinfo` callback of a `struct drm_driver`.
+    ///
+    /// # Safety
+    ///
+    /// - `p` must be a valid `struct drm_printer` that is only used from this thread for the
+    ///   duration of the call.
+    /// - `raw_file` must be a valid `struct drm_file` of this device, opened through
+    ///   `T::File::open`.
+    unsafe extern "C" fn show_fdinfo_callback(
+        p: *mut bindings::drm_printer,
+        raw_file: *mut bindings::drm_file,
+    ) {
+        // SAFETY: `raw_file` is a valid, open `struct drm_file` of this device; `drm_show_fdinfo()`
+        // only calls us between `drm_dev_enter()` and `drm_dev_exit()` on an open file.
+        let file = unsafe { drm::File::<T::File>::from_raw(raw_file) };
+
+        // SAFETY: `p` is valid and only used from this thread for the duration of this call.
+        let p = unsafe { drm::Printer::from_raw(p) };
+
+        T::show_fdinfo(file, p);
     }
 
     /// Not intended to be called externally, except via declare_drm_ioctls!()
