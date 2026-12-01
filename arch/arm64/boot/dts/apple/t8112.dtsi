@@ -2287,3 +2287,20 @@
 
 #include "t8112-pmgr.dtsi"
 #include "hwmon-common.dtsi"
+
+&smc_hwmon {
+	power-PG0R {
+		apple,key-id = "PG0R";
+		label = "GPU Power";
+	};
+
+	temperature-Tg0f {
+		apple,key-id = "Tg0f";
+		label = "GPU Temperature 1";
+	};
+
+	temperature-Tg0j {
+		apple,key-id = "Tg0j";
+		label = "GPU Temperature 2";
+	};
+};
