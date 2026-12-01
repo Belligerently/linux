@@ -84,6 +84,10 @@ impl drm::driver::Driver for AsahiDrmDriver {
     const FEAT_SYNCOBJ: bool = true;
     const FEAT_SYNCOBJ_TIMELINE: bool = true;
 
+    fn show_fdinfo(file: &file::DrmFile, p: &drm::Printer) {
+        file.show_memory_stats(p);
+    }
+
     kernel::declare_drm_ioctls! {
         (ASAHI_GET_PARAMS,      drm_asahi_get_params,
                           ioctl::RENDER_ALLOW, crate::file::File::get_params),
