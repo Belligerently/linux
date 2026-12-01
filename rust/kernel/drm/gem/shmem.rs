@@ -149,8 +149,8 @@ impl<T: DriverObject> Object<T> {
         vmap: Some(bindings::drm_gem_shmem_object_vmap),
         vunmap: Some(bindings::drm_gem_shmem_object_vunmap),
         mmap: Some(bindings::drm_gem_shmem_object_mmap),
-        status: None,
-        rss: None,
+        status: Some(Self::status_callback),
+        rss: Some(Self::rss_callback),
         #[allow(unused_unsafe, reason = "Safe since Rust 1.82.0")]
         // SAFETY: `drm_gem_shmem_vm_ops` is a valid, static const on the C side.
         vm_ops: unsafe { &raw const bindings::drm_gem_shmem_vm_ops },
@@ -196,6 +196,48 @@ impl<T: DriverObject> Object<T> {
 
         // SAFETY: We're recovering the Kbox<> we created in gem_create_object()
         let _ = unsafe { KBox::from_raw(this) };
+    }
+
+    /// Returns whether the backing pages of a GEM shmem object are currently allocated.
+    ///
+    /// The result is only a snapshot, as is the case for the C drivers that report this.
+    ///
+    /// # Safety
+    ///
+    /// `obj` must be a valid `struct drm_gem_object` embedded in a `struct drm_gem_shmem_object`.
+    unsafe fn has_pages(obj: *mut bindings::drm_gem_object) -> bool {
+        // SAFETY: `obj` is embedded in a `struct drm_gem_shmem_object` by the safety requirements
+        // of this function.
+        let shmem = unsafe { container_of!(obj, bindings::drm_gem_shmem_object, base) };
+
+        // SAFETY: `shmem` is valid. `pages` is only read without the reservation lock to report
+        // usage statistics (like `READ_ONCE()`), and the pointer is never dereferenced.
+        !unsafe { core::ptr::read_volatile(&raw const (*shmem).pages) }.is_null()
+    }
+
+    /// The `status` callback of `struct drm_gem_object_funcs`, used for fdinfo memory stats.
+    extern "C" fn status_callback(
+        obj: *mut bindings::drm_gem_object,
+    ) -> bindings::drm_gem_object_status {
+        // SAFETY: DRM passes a valid GEM object, and this vtable is only used for GEM shmem
+        // objects.
+        if unsafe { Self::has_pages(obj) } {
+            bindings::drm_gem_object_status_DRM_GEM_OBJECT_RESIDENT
+        } else {
+            0
+        }
+    }
+
+    /// The `rss` callback of `struct drm_gem_object_funcs`, used for fdinfo memory stats.
+    extern "C" fn rss_callback(obj: *mut bindings::drm_gem_object) -> usize {
+        // SAFETY: DRM passes a valid GEM object, and this vtable is only used for GEM shmem
+        // objects.
+        if unsafe { Self::has_pages(obj) } {
+            // SAFETY: `obj` is a valid GEM object.
+            unsafe { (*obj).size }
+        } else {
+            0
+        }
     }
 
     /// Attempt to create a vmap from the gem object, and confirm the size of said vmap.
